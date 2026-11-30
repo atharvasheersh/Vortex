@@ -1,160 +1,144 @@
-"""Render the editable Vortex architecture plate and its README preview."""
+"""Render the Vortex architecture diagram for the README and workbench."""
 
 from pathlib import Path
+from shutil import copyfile
 
 import matplotlib
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
-ASSETS = Path(__file__).resolve().parents[1] / "assets"
-INK = "#122C42"
-MUTED = "#385363"
-TEAL = "#006E67"
-LINE = "#718B95"
-PAPER = "#FBFCFA"
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "assets"
+WIDTH, HEIGHT = 1280, 804
+
+INK = "#202124"
+MUTED = "#4B5565"
+LINE = "#CED6E0"
 WHITE = "#FFFFFF"
+BLUE = "#185ABC"
+GREEN = "#137333"
+AMBER = "#854C0F"
+CONNECTOR = "#526A85"
 
 
 def render():
     plt.rcParams.update(
         {
-            "font.family": "DejaVu Sans",
+            "font.family": ["DejaVu Sans", "Arial", "sans-serif"],
             "svg.fonttype": "none",
             "svg.hashsalt": "vortex-architecture",
         }
     )
-    fig = plt.figure(figsize=(12, 7.1), facecolor=PAPER)
-    ax = fig.add_axes((0, 0, 1, 1), xlim=(0, 1200), ylim=(710, 0))
+    fig = plt.figure(figsize=(12.8, 8.04), facecolor=WHITE)
+    ax = fig.add_axes((0, 0, 1, 1), xlim=(0, WIDTH), ylim=(HEIGHT, 0))
     ax.set_axis_off()
 
-    def label(x, y, value, size=11, *, color=INK, bold=False):
+    def label(x, y, value, size, *, color=INK, bold=False):
         ax.text(
-            x,
-            y,
-            value,
-            va="center",
-            fontsize=size,
-            color=color,
-            weight="bold" if bold else "normal",
-            linespacing=1.3,
-            zorder=4,
+            x, y, value, fontsize=size, va="center", color=color,
+            weight="bold" if bold else "normal", linespacing=1.22, zorder=6,
         )
 
-    def panel(x, y, width, height, fill=WHITE, edge="#C5D3D5"):
+    def panel(x, y, width, height, *, fill=WHITE, edge=LINE, zorder=2):
         ax.add_patch(
             FancyBboxPatch(
-                (x, y),
-                width,
-                height,
-                boxstyle="round,pad=0,rounding_size=9",
-                facecolor=fill,
-                edgecolor=edge,
-                linewidth=0.9,
+                (x, y), width, height,
+                boxstyle="round,pad=0,rounding_size=10",
+                facecolor=fill, edgecolor=edge, linewidth=1, zorder=zorder,
             )
         )
 
-    def arrow(points):
-        # A single head marks the destination, including on elbow connectors.
+    def line(points, *, color=CONNECTOR, width=1.5, dashed=False):
+        xs, ys = zip(*points)
+        ax.plot(
+            xs, ys, color=color, linewidth=width, solid_capstyle="round",
+            linestyle=(0, (4, 3)) if dashed else "-", zorder=4,
+        )
+
+    def arrow(points, *, color=CONNECTOR, dashed=False):
         if len(points) > 2:
-            xs, ys = zip(*points[:-1])
-            ax.plot(xs, ys, color=TEAL, linewidth=1.5, solid_capstyle="round")
+            line(points[:-1], color=color, dashed=dashed)
         ax.add_patch(
             FancyArrowPatch(
-                points[-2],
-                points[-1],
-                arrowstyle="-|>",
-                mutation_scale=11,
-                linewidth=1.5,
-                color=TEAL,
-                shrinkA=0,
-                shrinkB=1,
-                zorder=3,
+                points[-2], points[-1], arrowstyle="-|>", mutation_scale=12,
+                linewidth=1.5, color=color, shrinkA=0, shrinkB=1.5,
+                linestyle=(0, (4, 3)) if dashed else "-", zorder=5,
             )
         )
 
-    def card(x, y, width, title, detail, *, fill=WHITE):
-        panel(x, y, width, 76, fill)
-        label(x + 15, y + 25, title, 14, bold=True)
-        label(x + 15, y + 54, detail, 10.7, color=MUTED)
+    def card(x, y, width, height, title, detail, *, edge=LINE):
+        panel(x, y, width, height, edge=edge)
+        label(x + 16, y + 23, title, 13.4, bold=True)
+        detail_y = y + (58 if "\n" in detail else 55)
+        label(x + 16, detail_y, detail, 10.75, color=MUTED)
 
-    # Align the input and output lanes with the dispatch and ranking stages.
-    ax.add_patch(Rectangle((30, 23), 6, 42, color=TEAL))
-    label(48, 44, "VORTEX", 25, bold=True)
-    label(239, 45, "Vector retrieval architecture", 22)
-    ax.plot([30, 1170], [83, 83], color=LINE, linewidth=0.7)
+    label(46, 54, "Vortex retrieval architecture", 28, bold=True)
+    label(46, 96, "From document embeddings to ranked evidence and answers", 13, color=MUTED)
+    line([(46, 121), (1234, 121)], color=LINE, width=0.8)
 
-    label(30, 123, "INPUTS", 11, color=TEAL, bold=True)
-    card(30, 156, 237, "Chunks + question", "Corpus text or query text")
-    arrow([(148, 232), (148, 270)])
-    panel(30, 270, 237, 105)
-    label(45, 296, "Embedding model", 14, bold=True)
-    label(45, 341, "Pretrained model or\noffline hash encoder", color=MUTED)
-    arrow([(267, 321), (290, 321), (290, 194), (332, 194)])
+    # Colored lane titles separate what Vortex owns from upstream and downstream work.
+    label(46, 162, "1  INPUT AND ENCODING", 10.25, color=GREEN, bold=True)
+    panel(306, 140, 626, 407, fill="#EEF4FF", edge="#C6D9FA", zorder=1)
+    label(330, 162, "2  VORTEX  /  C++20 RETRIEVAL ENGINE", 11, color=BLUE, bold=True)
+    label(978, 162, "3  ANSWER PIPELINE", 10.25, color=AMBER, bold=True)
 
-    panel(311, 99, 556, 381, fill="#E7F3EF", edge="#84AFA5")
-    label(332, 123, "C++20 RETRIEVAL ENGINE", 11, color=TEAL, bold=True)
-    card(
-        332,
-        156,
-        514,
-        "Python and C++ API",
-        "Validate vectors  /  dispatch batch queries to workers",
-    )
-    arrow([(452, 232), (452, 263)])
-    arrow([(722, 232), (722, 263)])
-    card(332, 263, 248, "Exact search", "Score every vector")
-    card(598, 263, 248, "IVF search", "Probe selected centroid lists")
-    arrow([(452, 339), (452, 373)])
-    arrow([(722, 339), (722, 373)])
-    card(
-        332,
-        373,
-        514,
-        "Ranked results",
-        "Stable top-k IDs  /  optional rerank with FP32 originals",
-    )
+    card(46, 211, 214, 88, "Text inputs", "Document chunks\nor user question", edge="#BADBC5")
+    card(46, 343, 214, 92, "Embedding model", "Pretrained model or\noffline hash encoder", edge="#BADBC5")
+    arrow([(153, 299), (153, 343)], color=GREEN)
+    arrow([(260, 389), (282, 389), (282, 255), (330, 255)], color=GREEN)
 
-    label(929, 123, "ANSWER PIPELINE", 11, color=TEAL, bold=True)
-    arrow([(846, 411), (893, 411), (893, 194), (929, 194)])
-    card(929, 156, 241, "Chunk lookup", "Resolve ranked IDs to text")
-    arrow([(1049, 232), (1049, 263)])
-    card(929, 263, 241, "Generation", "API or extractive fixture")
-    arrow([(1049, 339), (1049, 373)])
-    card(929, 373, 241, "Answer + evidence", "Log results for each query")
+    card(330, 211, 578, 88, "Python and C++ API", "Validate vectors and dispatch batch queries to workers")
+    card(330, 334, 272, 80, "Exact search", "Score every vector")
+    card(636, 334, 272, 80, "IVF search", "Probe selected centroid lists")
+    line([(619, 299), (619, 316)], color=BLUE)
+    line([(466, 316), (772, 316)], color=BLUE)
+    arrow([(466, 316), (466, 334)], color=BLUE)
+    arrow([(772, 316), (772, 334)], color=BLUE)
+    line([(466, 414), (466, 431), (772, 431), (772, 414)], color=BLUE)
+    arrow([(619, 431), (619, 449)], color=BLUE)
+    card(330, 449, 578, 76, "Ranked results", "Stable top-k IDs with optional FP32 reranking")
 
-    # This band describes the backing store, outside the query sequence.
-    arrow([(589, 504), (589, 480)])
-    panel(30, 504, 1140, 73, fill=INK, edge=INK)
-    label(49, 527, "PERSISTENT STORAGE", 10.5, color="#A4E3CD", bold=True)
-    label(49, 554, "Mapped .vtx snapshot", 15, color=WHITE, bold=True)
-    label(378, 527, "Vectors and index", 13, color=WHITE, bold=True)
-    label(378, 553, "IDs, FP32 originals, centroids and postings", 10.6, color=WHITE)
-    label(819, 527, "Encoded reads", 13, color=WHITE, bold=True)
-    label(819, 553, "FP32 / FP16 / INT8  ·  bounded LRU cache", 10.6, color=WHITE)
+    card(978, 211, 256, 80, "Chunk lookup", "Resolve ranked IDs to text", edge="#E5D2AF")
+    card(978, 325, 256, 80, "Generate answer", "Model API or extractive fixture", edge="#E5D2AF")
+    card(978, 439, 256, 80, "Answer and evidence", "Log results for each query", edge="#E5D2AF")
+    arrow([(908, 487), (955, 487), (955, 251), (978, 251)], color=AMBER)
+    arrow([(1106, 291), (1106, 325)], color=AMBER)
+    arrow([(1106, 405), (1106, 439)], color=AMBER)
 
-    label(30, 609, "EVALUATION", 11, color=TEAL, bold=True)
-    ax.plot([30, 1170], [627, 627], color=LINE, linewidth=0.7)
-    for x, title, detail in [
-        (30, "Retrieval quality", "Recall@k and nDCG against labels"),
-        (422, "Answer diagnostics", "Token F1 and evidence text overlap"),
-        (811, "System benchmarks", "Latency, QPS, RSS and FAISS baselines"),
-    ]:
-        label(x, 650, title, 14, bold=True)
-        label(x, 679, detail, 11, color=MUTED)
+    # The dashed connector shows the backing store, separate from the query flow.
+    arrow([(619, 584), (619, 547)], dashed=True)
+    label(635, 565, "SNAPSHOT READS", 8.5, color=MUTED, bold=True)
+    panel(46, 584, 1188, 88, fill="#F1F4F9")
+    label(64, 607, "PERSISTENT STORAGE", 9.1, color=BLUE, bold=True)
+    label(64, 643, "Mapped .vtx snapshot", 13.4, bold=True)
+    line([(405, 603), (405, 653)], color=LINE, width=0.8)
+    label(427, 608, "Vectors and index", 12.45, bold=True)
+    label(427, 642, "IDs, FP32 originals, centroids and postings", 10.4, color=MUTED)
+    line([(813, 603), (813, 653)], color=LINE, width=0.8)
+    label(837, 608, "Encoded reads", 12.45, bold=True)
+    label(837, 642, "FP32 / FP16 / INT8 with a bounded LRU cache", 10.4, color=MUTED)
 
-    ASSETS.mkdir(exist_ok=True)
-    fig.savefig(
-        ASSETS / "system-architecture.png", dpi=200, metadata={"Software": "Vortex"}
-    )
+    label(46, 708, "EVALUATION", 10, color=BLUE, bold=True)
+    line([(46, 726), (1234, 726)], color=LINE, width=0.8)
+    for x, title, detail in (
+        (46, "Retrieval quality", "Recall@k and nDCG against labels"),
+        (450, "Answer diagnostics", "Token F1 and evidence text overlap"),
+        (854, "System benchmarks", "Latency, QPS, RSS and FAISS baselines"),
+    ):
+        label(x, 747, title, 12.35, bold=True)
+        label(x, 775, detail, 10.5, color=MUTED)
+
+    png = ASSETS / "system-architecture.png"
     svg = ASSETS / "system-architecture.svg"
-    fig.savefig(svg, metadata={"Creator": "Vortex", "Date": None})
-    # Normalize the SVG backend's platform newlines and path padding for Git.
+    fig.savefig(png, dpi=200, metadata={"Software": "Vortex"})
+    fig.savefig(svg, metadata={"Title": "Vortex retrieval architecture", "Creator": "Vortex", "Date": None})
     lines = svg.read_text(encoding="utf-8").splitlines()
     svg.write_text(
         "".join(line.rstrip() + "\n" for line in lines), encoding="utf-8", newline="\n"
     )
+    copyfile(svg, ROOT / "frontend" / "architecture.svg")
     plt.close(fig)
 
 

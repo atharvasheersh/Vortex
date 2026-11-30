@@ -5,6 +5,23 @@ Open `http://127.0.0.1:8765`; `--port` selects another port. The server needs on
 the package's existing Python/NumPy dependencies and its compiled native module.
 The frontend uses HTML, CSS and browser JavaScript without a bundler or CDN.
 
+## Hosted portfolio demo
+
+On Vercel, set the root directory to `frontend`, select the **Other** preset,
+and enable the **Build Command** override with an empty value. Leave the output
+directory at its default.
+
+If the workbench API is absent, the page loads a snapshot of four recorded
+documentation queries. Visitors can switch between exact search and IVF, change
+top k and change the number of probes. Results and timings were captured using
+the native Vortex engine. The hosted page also serves the architecture diagram
+and recorded capacity benchmark data from static files.
+
+To refresh the captured examples and copied diagram after changing the source
+documentation, run `python tools/export_workbench_demo.py` from an installed
+checkout. Commit the regenerated files in `frontend/` with the corresponding
+changes.
+
 ## Views
 
 - Search playground: exact or IVF retrieval with top-k and probe controls, native

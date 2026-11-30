@@ -48,6 +48,7 @@ const duration = (ms) =>
   ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms.toFixed(3)} ms`;
 const state = {
   bootstrap: null,
+  demo: null,
   result: null,
   benchmarks: null,
   selectedSize: 10000000,
@@ -85,19 +86,25 @@ function toast(message) {
     $("#toast").hidden = true;
   }, 3000);
 }
-async function api(path, options = {}) {
+async function api(path, options = {}, optional = false) {
   const response = await fetch(path, {
     ...options,
     headers: { "Content-Type": "application/json", ...options.headers },
   });
+  const json = response.headers.get("Content-Type")?.includes("application/json");
+  if (optional && (response.status === 404 || (response.ok && !json))) return null;
+  if (!json) throw new Error(`Expected JSON from ${path} (HTTP ${response.status}).`);
   const payload = await response.json();
   if (!response.ok)
     throw new Error(payload.error || "The request could not be completed.");
   return payload;
 }
 function renderHistory() {
-  $("#recent-queries").innerHTML = history.length
-    ? history
+  const available = state.demo
+    ? history.filter((query) => Object.hasOwn(state.demo.examples, query))
+    : history;
+  $("#recent-queries").innerHTML = available.length
+    ? available
         .map(
           (query) =>
             `<button class="recent-query" data-history="${esc(query)}">${icon("clock")}<span>${esc(query)}</span></button>`,
@@ -115,9 +122,19 @@ function remember(query) {
   }
   renderHistory();
 }
+function queryInput() {
+  return $(state.demo ? "#recorded-query" : "#query");
+}
+const searchLabel = () => state.demo ? "Show results" : "Run search";
+const timingLabel = () => state.demo ? "Recorded native search" : "Native search";
+function sourceUrl(path) {
+  return state.demo
+    ? `https://github.com/atharvasheersh/Vortex/blob/main/${encodeURI(path)}`
+    : `/source/${encodeURI(path)}`;
+}
 function settings() {
   return {
-    query: $("#query").value.trim(),
+    query: queryInput().value.trim(),
     mode: $("#query-form input[name=mode]:checked").value,
     k: Number($("#top-k").value),
     nprobe: Number($("#nprobe").value),
@@ -144,7 +161,7 @@ function renderResultSummary() {
     current.k !== result.k ||
     (current.mode === "ivf" && current.nprobe !== result.nprobe);
   $("#result-summary").innerHTML =
-    `<strong>${result.hits.length}</strong> neighbors <span class="summary-separator">·</span><strong>${duration(result.native_ms)}</strong> native search <span class="summary-separator">·</span>${result.mode === "exact" ? "Exact" : `IVF · ${result.nprobe} probe${result.nprobe === 1 ? "" : "s"}`}${stale ? '<span class="badge neutral">SETTINGS CHANGED · RUN TO APPLY</span>' : ""}`;
+    `<strong>${result.hits.length}</strong> neighbors <span class="summary-separator">·</span><strong>${duration(result.native_ms)}</strong> ${timingLabel().toLowerCase()} <span class="summary-separator">·</span>${result.mode === "exact" ? "Exact" : `IVF · ${result.nprobe} probe${result.nprobe === 1 ? "" : "s"}`}${stale ? '<span class="badge neutral">SETTINGS CHANGED · RUN TO APPLY</span>' : ""}`;
 }
 function highlight(text, query) {
   const terms = [
@@ -178,7 +195,7 @@ function renderResults() {
       .join("") ||
     '<div class="empty-state"><h3>No candidates in the selected lists</h3><p>Increase the number of probes or switch to exact search.</p></div>';
   $("#query-inspector").innerHTML =
-    `<div class="trace-primary"><span>Native search</span><strong>${result.native_ms.toFixed(3)}<small>ms</small></strong></div>${[
+    `<div class="trace-primary"><span>${timingLabel()}</span><strong>${result.native_ms.toFixed(3)}<small>ms</small></strong></div>${[
       [
         "layers",
         "Vectors scanned",
@@ -196,7 +213,7 @@ function renderResults() {
           ? "Exhaustive"
           : `IVF · ${result.nprobe} list${result.nprobe === 1 ? "" : "s"}`,
       ],
-      ["grid", "Encode query", duration(result.embedding_ms)],
+      ["grid", state.demo ? "Recorded encoding" : "Encode query", duration(result.embedding_ms)],
       ["file", "Resolved evidence", `${result.hits.length} documents`],
     ]
       .map(
@@ -218,11 +235,24 @@ function renderMap() {
   $("#vector-map").innerHTML =
     `<svg viewBox="0 0 300 234" role="group" aria-label="Document vector projection. Use left and right arrow keys to explore points, and Enter to inspect a document."><path d="M28 117h244M150 25v185" stroke="#e6ecdf" stroke-dasharray="3 4"/>${state.bootstrap.projection.map((point, pointIndex) => `<circle cx="${x(point.x)}" cy="${y(point.y)}" r="${matched.has(point.id) ? 4.8 : 3.1}" fill="${matched.has(point.id) ? "#91b85e" : "#cbd8bb"}" stroke="${matched.has(point.id) ? "#fff" : "none"}" stroke-width="1.5" opacity="${matched.has(point.id) ? 1 : 0.55}" data-document="${point.id}" tabindex="${pointIndex === 0 ? 0 : -1}" role="button" aria-label="Inspect ${esc(state.bootstrap.documents.find((d) => d.id === point.id).title)}"><title>${esc(state.bootstrap.documents.find((d) => d.id === point.id).title)}</title></circle>`).join("")}${query ? `<path d="m${x(query.x)} ${y(query.y) - 5} 5 5-5 5-5-5Z" fill="#304a2c" stroke="#fff" stroke-width="1.5"/><text x="${Math.min(265, x(query.x) + 9)}" y="${y(query.y) + 3}" fill="#667e51" font-size="8" font-family="monospace">query</text>` : ""}<text x="250" y="224" class="map-axis-label">PC 1 →</text><text x="8" y="18" class="map-axis-label">PC 2 ↑</text></svg>`;
 }
+function recordedResult({ query, k, mode, nprobe }) {
+  const result = state.demo.examples[query]?.[`${k}:${mode === "ivf" ? nprobe : 0}`];
+  if (!result) throw new Error("Choose one of the recorded queries.");
+  return {
+    ...result,
+    timing_source: "recorded",
+    hits: result.hits.map(([id, score], index) => ({
+      ...state.bootstrap.documents.find((doc) => doc.id === id),
+      score,
+      rank: index + 1,
+    })),
+  };
+}
 async function search(reveal = false) {
   if (!state.bootstrap) return;
   const payload = settings();
   if (!payload.query) {
-    $("#query").reportValidity();
+    queryInput().reportValidity();
     return;
   }
   state.controller?.abort();
@@ -231,10 +261,10 @@ async function search(reveal = false) {
   const request = ++state.request;
   state.busy = true;
   $("#search-button").disabled = true;
-  $("#search-button").innerHTML = `Searching…${icon("search")}`;
+  $("#search-button").innerHTML = `${state.demo ? "Loading…" : "Searching…"}${icon("search")}`;
   $(".results-panel").setAttribute("aria-busy", "true");
   try {
-    const result = await api("/api/search", {
+    const result = state.demo ? recordedResult(payload) : await api("/api/search", {
       method: "POST",
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -261,7 +291,7 @@ async function search(reveal = false) {
     if (request === state.request) {
       state.busy = false;
       $("#search-button").disabled = false;
-      $("#search-button").innerHTML = `Run search${icon("arrow-right")}`;
+      $("#search-button").innerHTML = `${searchLabel()}${icon("arrow-right")}`;
       $(".results-panel").setAttribute("aria-busy", "false");
     }
   }
@@ -270,7 +300,7 @@ function openDocument(id) {
   const doc = state.bootstrap?.documents.find((item) => item.id === id);
   if (!doc) return;
   $("#dialog-content").innerHTML =
-    `<span class="badge neutral">FP32 · 256D · DOCUMENT CHUNK</span><h2 id="dialog-title">${esc(doc.title)}</h2><p class="document-source">${esc(doc.source)} · line ${doc.line} · ${doc.words} words</p><pre>${esc(doc.text)}</pre><a class="button secondary" href="/source/${encodeURI(doc.source)}" target="_blank" rel="noreferrer">Open source document ${icon("arrow-up-right")}</a><p class="doc-id">Stable vector ID<br>${doc.id}</p>`;
+    `<span class="badge neutral">FP32 · 256D · DOCUMENT CHUNK</span><h2 id="dialog-title">${esc(doc.title)}</h2><p class="document-source">${esc(doc.source)} · line ${doc.line} · ${doc.words} words</p><pre>${esc(doc.text)}</pre><a class="button secondary" href="${esc(sourceUrl(doc.source))}" target="_blank" rel="noreferrer">Open source document ${icon("arrow-up-right")}</a><p class="doc-id">Stable vector ID<br>${doc.id}</p>`;
   $("#document-dialog").showModal();
 }
 function renderDocuments() {
@@ -292,12 +322,13 @@ function renderDocuments() {
     `<span>${icon("database")}</span><div><h2>${esc(c.name)}</h2><p>${number(c.vectors)} chunks from ${c.sources} repository documents · stable 64-bit IDs</p></div><div class="collection-tags"><span class="badge neutral">256D FP32</span><span class="badge neutral">COSINE</span><span class="badge neutral">IN-MEMORY</span><span class="badge">TOKEN-HASH FIXTURE</span></div>`;
 }
 async function loadBenchmarks() {
+  if (!state.bootstrap) return;
   if (state.benchmarks) {
     renderBenchmarks();
     return;
   }
   try {
-    state.benchmarks = await api("/api/benchmarks");
+    state.benchmarks = state.demo?.benchmarks ?? await api("/api/benchmarks");
     renderBenchmarks();
   } catch (error) {
     $("#benchmark-content").innerHTML =
@@ -331,7 +362,7 @@ function renderBenchmarks() {
   const ticks = Array.from({ length: 5 }, (_, i) => i / 4);
   const chart = `<svg viewBox="0 0 ${chartWidth} 290" role="group" aria-label="Recorded IVF latency and neighbor recall. Choose a probe to inspect its measurements.">${ticks.map((r) => `<path d="M48 ${cy(r)}h${plotWidth}" stroke="#edf1e5"/><text x="36" y="${cy(r) + 3}" text-anchor="end" class="chart-label">${Math.round(r * 100)}%</text>`).join("")}${ticks.map((t) => `<text x="${cx(t * maximumMs)}" y="260" text-anchor="middle" class="chart-label">${((t * maximumMs) / 1000).toFixed(1)}</text>`).join("")}<text x="48" y="25" class="chart-title">RECALL@10</text><text x="${48 + plotWidth / 2}" y="284" text-anchor="middle" class="chart-title">MEDIAN ROUND P95 LATENCY (SECONDS)</text><polyline points="${run.probes.map((p) => `${cx(p.median_round_p95_ms)},${cy(p.recall_at_k)}`).join(" ")}" fill="none" stroke="#a9b6ca" stroke-width="1.8"/>${run.probes.map((p) => `<g data-probe="${p.nprobe}" tabindex="0" role="button" aria-label="Inspect ${p.nprobe} probes${interrupted(p.nprobe) ? ", timing interrupted" : ""}"><circle cx="${cx(p.median_round_p95_ms)}" cy="${cy(p.recall_at_k)}" r="14" fill="transparent"/><circle cx="${cx(p.median_round_p95_ms)}" cy="${cy(p.recall_at_k)}" r="${p.nprobe === inspected.nprobe ? 8 : 5}" fill="${interrupted(p.nprobe) ? "#c3a36b" : p.nprobe === inspected.nprobe ? "#91b65b" : "#a2b0c1"}" stroke="#fff" stroke-width="2"/><text x="${cx(p.median_round_p95_ms) + 8}" y="${cy(p.recall_at_k) - 9}" class="chart-label">${p.nprobe}${interrupted(p.nprobe) ? "†" : ""}</text></g>`).join("")}<circle cx="${cx(run.exact.median_round_p95_ms)}" cy="${cy(1)}" r="4" fill="#384a32"/><text x="${cx(run.exact.median_round_p95_ms) + 8}" y="${cy(1) + 15}" class="chart-label">Exact</text></svg>`;
   $("#benchmark-content").innerHTML =
-    `<div class="benchmark-control"><label for="benchmark-size">Collection size</label><select id="benchmark-size">${data.runs.map((r) => `<option value="${r.vectors}" ${r.vectors === run.vectors ? "selected" : ""}>${number(r.vectors)} vectors</option>`).join("")}</select><span class="badge neutral">ARCHIVED RUN</span></div><div class="metrics-grid"><article class="metric-card"><div class="metric-top">Snapshot size ${icon("database")}</div><strong>${(run.snapshot_bytes / 1e9).toFixed(2)}<span class="metric-unit">GB</span></strong><span class="metric-caption">One mapped collection</span></article><article class="metric-card"><div class="metric-top">Exact search p95 ${icon("crosshair")}</div><strong>${(run.exact_median_round_p95_ms / 1000).toFixed(2)}<span class="metric-unit">s</span></strong><span class="metric-caption">All ${number(run.vectors)} vectors scanned</span></article><article class="metric-card"><div class="metric-top">Selected IVF recall ${icon("zap")}</div><strong>${(run.ivf_recall_at_k * 100).toFixed(1)}<span class="metric-unit">%</span></strong><span class="metric-caption">${run.nprobe} probes · Recall@10</span></article><article class="metric-card"><div class="metric-top">Construction time ${icon("clock")}</div><strong>${run.construction_seconds.toFixed(1)}<span class="metric-unit">s</span></strong><span class="metric-caption">Streamed snapshot construction</span></article></div><div class="benchmark-layout"><section class="panel"><div class="panel-heading"><h2>Recall meets latency</h2><span class="badge neutral">SELECT A PROBE</span></div><div class="benchmark-chart">${chart}<p class="benchmark-footnote">${run.query_count} distinct queries × ${run.repeats} shuffled rounds. Exact and IVF share the same data. The operating point is the first tested probe with recall ≥95% on these measured queries.</p></div></section><section class="panel"><div class="panel-heading"><h2>Probe inspector</h2><span class="badge ${interrupted(inspected.nprobe) ? "neutral" : ""}">${inspected.nprobe} LISTS</span></div><div class="benchmark-selected"><h3>${inspected.nprobe === run.nprobe ? "Selected operating point" : "Recorded probe configuration"}</h3><strong>${(inspected.recall_at_k * 100).toFixed(1)}%</strong><p>nearest-neighbor Recall@10</p><div class="trace-row"><span>p95 latency</span><strong>${duration(inspected.median_round_p95_ms)}${interrupted(inspected.nprobe) ? " †" : ""}</strong></div><div class="trace-row"><span>Mean candidates</span><strong>${number(Math.round(inspected.mean_scanned))}</strong></div><div class="trace-row"><span>Requested resident limit</span><strong>1536 MiB</strong></div><div class="trace-row"><span>Timing diagnostic</span><strong>${interrupted(inspected.nprobe) ? "Gap recorded †" : "No flagged gap"}</strong></div></div></section></div><section class="panel"><div class="panel-heading"><h2>Full probe sweep</h2><span class="subtle-label">SQUARED L2 · 64D · FP32</span></div><div class="table-scroll"><table class="benchmark-table"><thead><tr><th>PROBES</th><th>RECALL@10</th><th>P95 LATENCY</th><th>MEAN CANDIDATES</th><th>STATUS</th></tr></thead><tbody>${run.probes.map((p) => `<tr class="${p.nprobe === inspected.nprobe ? "selected-row" : ""}"><td><button class="text-button" data-probe="${p.nprobe}">${p.nprobe} list${p.nprobe === 1 ? "" : "s"} ${icon("arrow-right")}</button></td><td>${(p.recall_at_k * 100).toFixed(1)}%</td><td>${duration(p.median_round_p95_ms)}${interrupted(p.nprobe) ? " †" : ""}</td><td>${number(Math.round(p.mean_scanned))}</td><td>${interrupted(p.nprobe) ? "Timing gap †" : p.nprobe === run.nprobe ? "Selected ≥95%" : "Recorded"}</td></tr>`).join("")}</tbody></table></div></section>${gaps.length ? `<div class="warning-note"><span>${icon("alert")}</span><div><strong>One all-list latency sample was interrupted.</strong><p>The 32-probe run includes ${(gaps[0].wall_ms / 60000).toFixed(1)} minutes wall time versus ${gaps[0].process_cpu_seconds.toFixed(1)} seconds CPU. The cause is unconfirmed. Every sample is retained; † marks a condition that is not a clean latency result. Exact and the selected ${run.nprobe}-probe condition have no flagged gaps.</p></div></div>` : ""}<div class="benchmark-sources"><span>Requested 1536 MiB resident limit · OS page cache not flushed · synthetic capacity, not RAG answer quality</span><a href="/source/docs/capacity_10m.md" target="_blank" rel="noreferrer">Read the complete methodology ${icon("arrow-up-right")}</a></div>`;
+    `<div class="benchmark-control"><label for="benchmark-size">Collection size</label><select id="benchmark-size">${data.runs.map((r) => `<option value="${r.vectors}" ${r.vectors === run.vectors ? "selected" : ""}>${number(r.vectors)} vectors</option>`).join("")}</select><span class="badge neutral">ARCHIVED RUN</span></div><div class="metrics-grid"><article class="metric-card"><div class="metric-top">Snapshot size ${icon("database")}</div><strong>${(run.snapshot_bytes / 1e9).toFixed(2)}<span class="metric-unit">GB</span></strong><span class="metric-caption">One mapped collection</span></article><article class="metric-card"><div class="metric-top">Exact search p95 ${icon("crosshair")}</div><strong>${(run.exact_median_round_p95_ms / 1000).toFixed(2)}<span class="metric-unit">s</span></strong><span class="metric-caption">All ${number(run.vectors)} vectors scanned</span></article><article class="metric-card"><div class="metric-top">Selected IVF recall ${icon("zap")}</div><strong>${(run.ivf_recall_at_k * 100).toFixed(1)}<span class="metric-unit">%</span></strong><span class="metric-caption">${run.nprobe} probes · Recall@10</span></article><article class="metric-card"><div class="metric-top">Construction time ${icon("clock")}</div><strong>${run.construction_seconds.toFixed(1)}<span class="metric-unit">s</span></strong><span class="metric-caption">Streamed snapshot construction</span></article></div><div class="benchmark-layout"><section class="panel"><div class="panel-heading"><h2>Recall meets latency</h2><span class="badge neutral">SELECT A PROBE</span></div><div class="benchmark-chart">${chart}<p class="benchmark-footnote">${run.query_count} distinct queries × ${run.repeats} shuffled rounds. Exact and IVF share the same data. The operating point is the first tested probe with recall ≥95% on these measured queries.</p></div></section><section class="panel"><div class="panel-heading"><h2>Probe inspector</h2><span class="badge ${interrupted(inspected.nprobe) ? "neutral" : ""}">${inspected.nprobe} LISTS</span></div><div class="benchmark-selected"><h3>${inspected.nprobe === run.nprobe ? "Selected operating point" : "Recorded probe configuration"}</h3><strong>${(inspected.recall_at_k * 100).toFixed(1)}%</strong><p>nearest-neighbor Recall@10</p><div class="trace-row"><span>p95 latency</span><strong>${duration(inspected.median_round_p95_ms)}${interrupted(inspected.nprobe) ? " †" : ""}</strong></div><div class="trace-row"><span>Mean candidates</span><strong>${number(Math.round(inspected.mean_scanned))}</strong></div><div class="trace-row"><span>Requested resident limit</span><strong>1536 MiB</strong></div><div class="trace-row"><span>Timing diagnostic</span><strong>${interrupted(inspected.nprobe) ? "Gap recorded †" : "No flagged gap"}</strong></div></div></section></div><section class="panel"><div class="panel-heading"><h2>Full probe sweep</h2><span class="subtle-label">SQUARED L2 · 64D · FP32</span></div><div class="table-scroll"><table class="benchmark-table"><thead><tr><th>PROBES</th><th>RECALL@10</th><th>P95 LATENCY</th><th>MEAN CANDIDATES</th><th>STATUS</th></tr></thead><tbody>${run.probes.map((p) => `<tr class="${p.nprobe === inspected.nprobe ? "selected-row" : ""}"><td><button class="text-button" data-probe="${p.nprobe}">${p.nprobe} list${p.nprobe === 1 ? "" : "s"} ${icon("arrow-right")}</button></td><td>${(p.recall_at_k * 100).toFixed(1)}%</td><td>${duration(p.median_round_p95_ms)}${interrupted(p.nprobe) ? " †" : ""}</td><td>${number(Math.round(p.mean_scanned))}</td><td>${interrupted(p.nprobe) ? "Timing gap †" : p.nprobe === run.nprobe ? "Selected ≥95%" : "Recorded"}</td></tr>`).join("")}</tbody></table></div></section>${gaps.length ? `<div class="warning-note"><span>${icon("alert")}</span><div><strong>One all-list latency sample was interrupted.</strong><p>The 32-probe run includes ${(gaps[0].wall_ms / 60000).toFixed(1)} minutes wall time versus ${gaps[0].process_cpu_seconds.toFixed(1)} seconds CPU. The cause is unconfirmed. Every sample is retained; † marks a condition that is not a clean latency result. Exact and the selected ${run.nprobe}-probe condition have no flagged gaps.</p></div></div>` : ""}<div class="benchmark-sources"><span>Requested 1536 MiB resident limit · OS page cache not flushed · synthetic capacity, not RAG answer quality</span><a href="${esc(sourceUrl("docs/capacity_10m.md"))}" target="_blank" rel="noreferrer">Read the complete methodology ${icon("arrow-up-right")}</a></div>`;
 }
 function setMenu(open) {
   const wasOpen = $("#sidebar").classList.contains("open");
@@ -376,34 +407,60 @@ function navigate() {
   if (state.view === "benchmarks") loadBenchmarks();
   if (state.view === "collection") renderDocuments();
 }
+function configureDemo(suggestions) {
+  $("#workspace-mode").textContent = "Hosted demo";
+  $("#workspace-type").textContent = "Recorded examples";
+  $("#environment-label").innerHTML = "<i></i>RECORDED DEMO";
+  $("#query-mode-badge").textContent = "RECORDED";
+  $("#workspace-execution").textContent = "Results captured from the local C++ engine";
+  $("#embedding-note").innerHTML =
+    `${icon("info")}Choose a recorded query, then change top k or the number of IVF probes to compare results.`;
+  $("#live-query-input").hidden = true;
+  $("#query").disabled = true;
+  $("#query-label").htmlFor = "recorded-query";
+  $("#query-label").textContent = "RECORDED QUERY";
+  $("#architecture-source").href = sourceUrl("docs/architecture.md");
+  const select = $("#recorded-query");
+  select.replaceChildren(...suggestions.map((query) => new Option(query, query)));
+  select.hidden = false;
+  renderHistory();
+}
 async function connect() {
   $("#connection").className = "connection";
   $("#connection").innerHTML = "<i></i>Connecting";
   try {
-    state.bootstrap = await api("/api/bootstrap");
+    const live = await api("/api/bootstrap", {}, true);
+    if (!live) state.demo = await api("/demo.json");
+    state.bootstrap = live ?? state.demo.bootstrap;
     const { collection, engine, suggestions } = state.bootstrap;
     $("#global-error").hidden = true;
     $("#connection").className = "connection connected";
-    $("#connection").innerHTML = "<i></i>Engine connected";
+    $("#connection").innerHTML =
+      state.demo ? "<i></i>Demo ready" : "<i></i>Engine connected";
     $("#metric-vectors").textContent = number(collection.vectors);
     $("#metric-partitions").textContent = collection.nlist;
     $("#nav-count").textContent = collection.vectors;
     $("#engine-version").textContent =
-      `VORTEX ${engine.version} · ${engine.avx2 ? "AVX2" : "SCALAR"} · NATIVE`;
+      `VORTEX ${engine.version} · ${engine.avx2 ? "AVX2" : "SCALAR"} · ${state.demo ? "RECORDED" : "NATIVE"}`;
     $("#nprobe").max = collection.nlist;
     $("#nprobe").value = Math.min(4, collection.nlist);
-    $("#suggestions").innerHTML = suggestions
-      .slice(1)
-      .map(
-        (query) =>
-          `<button type="button" class="suggestion" data-suggestion="${esc(query)}">${esc(query)}</button>`,
-      )
-      .join("");
-    if (!$("#query").value) $("#query").value = suggestions[0];
+    if (state.demo) {
+      configureDemo(suggestions);
+    } else {
+      $("#suggestions").innerHTML = suggestions
+        .slice(1)
+        .map(
+          (query) =>
+            `<button type="button" class="suggestion" data-suggestion="${esc(query)}">${esc(query)}</button>`,
+        )
+        .join("");
+      if (!$("#query").value) $("#query").value = suggestions[0];
+    }
     $("#search-button").disabled = false;
     renderDocuments();
     renderMap();
     updateControls();
+    if (state.view === "benchmarks") loadBenchmarks();
     await search();
   } catch (error) {
     state.bootstrap = null;
@@ -474,10 +531,10 @@ document.addEventListener("click", (event) => {
       location.hash = "playground";
       navigate();
     }
-    $("#query").value =
+    queryInput().value =
       suggested.dataset.suggestion || suggested.dataset.history;
     setMenu(false);
-    $("#query").focus();
+    queryInput().focus();
     search(true);
     return;
   }
@@ -532,8 +589,8 @@ document.addEventListener("keydown", (event) => {
       navigate();
     }
     setMenu(false);
-    $("#query").focus();
-    $("#query").select();
+    queryInput().focus();
+    if (!state.demo) queryInput().select();
   }
   if (
     (event.ctrlKey || event.metaKey) &&

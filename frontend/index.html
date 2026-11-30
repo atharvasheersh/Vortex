@@ -39,7 +39,7 @@
       <div class="workspace-switch">
         <span class="workspace-initial">V</span>
         <div>
-          <strong>Vortex workspace</strong><small>Local development</small>
+          <strong>Vortex workspace</strong><small id="workspace-mode">Local development</small>
         </div>
         <span class="local-indicator"></span>
       </div>
@@ -91,7 +91,7 @@
       <div class="sidebar-footer">
         <span class="avatar">L</span>
         <div>
-          <strong>Local workspace</strong><small>No external model calls</small>
+          <strong id="workspace-type">Local workspace</strong><small>No external model calls</small>
         </div>
         <span data-icon="shield"></span>
       </div>
@@ -131,7 +131,7 @@
         <div id="global-error" class="error-banner" role="alert" hidden>
           <span data-icon="alert"></span>
           <div>
-            <strong>Couldn’t reach the local engine</strong>
+            <strong>Couldn’t load the workbench</strong>
             <p id="global-error-text">
               Check that the workbench server is running.
             </p>
@@ -148,7 +148,7 @@
               <h1>Find your signal.</h1>
               <p>Query your collection. See what matched, and why.</p>
             </div>
-            <span class="environment-label"><i></i>LOCAL ENGINE</span>
+            <span class="environment-label" id="environment-label"><i></i>LOCAL ENGINE</span>
           </div>
           <div class="metrics-grid" id="live-metrics">
             <article class="metric-card">
@@ -203,13 +203,13 @@
                   <span class="subtle-label">C++20 · FP32</span>
                 </div>
                 <div class="collection-label">
-                  <label for="query">SEARCH COLLECTION</label
+                  <label for="query" id="query-label">SEARCH COLLECTION</label
                   ><span
                     ><span data-icon="database"></span>Vortex documentation
-                    <span class="badge">LIVE</span></span
+                    <span class="badge" id="query-mode-badge">LIVE</span></span
                   >
                 </div>
-                <div class="query-input-wrap">
+                <div class="query-input-wrap" id="live-query-input">
                   <textarea
                     id="query"
                     name="query"
@@ -221,6 +221,7 @@
                   ></textarea
                   ><span class="query-input-icon" data-icon="search"></span>
                 </div>
+                <select id="recorded-query" hidden aria-describedby="embedding-note"></select>
                 <div class="suggestions" id="suggestions"></div>
                 <div class="search-controls">
                   <fieldset class="mode-control">
@@ -359,7 +360,7 @@
             </aside>
           </div>
           <footer class="workspace-footer">
-            <span
+            <span id="workspace-execution"
               ><i class="green-dot"></i>Executed locally · your queries stay on
               this machine</span
             ><span id="engine-version">Vortex native engine</span>
@@ -447,6 +448,7 @@
             </div>
             <a
               href="/source/docs/architecture.md"
+              id="architecture-source"
               target="_blank"
               class="button secondary"
               >Read the design<span data-icon="arrow-up-right"></span

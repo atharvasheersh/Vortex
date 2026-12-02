@@ -240,8 +240,83 @@ td { font-family: var(--mono); }
 }
 .report-list a { display: block; height: 100%; font-weight: 680; text-decoration: none; }
 .report-list span { font-weight: 400; }
+.full-report {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.report-contents {
+  margin: 16px 0 20px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+}
+.report-contents ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 18px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.report-contents a {
+  color: #345e43;
+  font-size: 13px;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+.full-report h3,
+.full-report h4 {
+  margin: 24px 0 8px;
+  scroll-margin-top: 12px;
+  line-height: 1.25;
+}
+.full-report h3 { font-size: clamp(21px, 2.65vw, 29px); }
+.full-report h4 { font-size: 17px; }
+.full-report p,
+.full-report li { max-width: 87ch; }
+.full-report p { margin-block: 8px; }
+.full-report li { margin-block: 3px; }
+.full-report p:has(img) { max-width: none; }
+.full-report img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+}
+.full-report blockquote {
+  margin: 10px 0;
+  padding: 8px 16px;
+  border-left: 3px solid #588649;
+  background: #edf3ed;
+}
+.full-report code { font-family: var(--mono); font-size: 0.87em; }
+.full-report pre {
+  margin: 10px 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  color: #e8f2e8;
+  background: var(--ink);
+  border-radius: 8px;
+  line-height: 1.5;
+  overflow-wrap: normal;
+}
+.full-report .table-scroll { margin-bottom: 12px; overflow-wrap: normal; }
+.full-report th,
+.full-report td {
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.full-report th:first-child { min-width: 11ch; }
 @media (max-width: 660px) {
   .shell { width: calc(100% - 28px); }
   .workloads, .method, .report-list { grid-template-columns: minmax(0, 1fr); }
   .section-links, .evidence-links { gap: 8px; }
+  .report-contents ul { grid-template-columns: minmax(0, 1fr); }
 }

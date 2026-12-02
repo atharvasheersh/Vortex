@@ -31,6 +31,8 @@ STATIC = {
     "/app.js": ("app.js", "text/javascript"),
     "/benchmark-report.html": ("benchmark-report.html", "text/html"),
     "/benchmark-report.css": ("benchmark-report.css", "text/css"),
+    "/real-workloads-recall.png": ("real-workloads-recall.png", "image/png"),
+    "/real-workloads-load.png": ("real-workloads-load.png", "image/png"),
 }
 
 

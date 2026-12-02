@@ -514,6 +514,9 @@ h1 {
   margin-top: 10px;
   line-height: 1.5;
 }
+.home-report-button {
+  margin-top: 12px;
+}
 .environment-label,
 .recorded-label {
   font: 9px var(--mono);

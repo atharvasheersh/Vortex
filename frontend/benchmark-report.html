@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#12221d" />
+    <meta name="description" content="Vortex benchmark reports with measured retrieval latency, neighbor recall, and throughput on million-vector datasets." />
+    <title>Benchmark reports · Vortex</title>
+    <link rel="stylesheet" href="/benchmark-report.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to results</a>
+    <header class="site-header">
+      <div class="shell header-content">
+        <a class="brand" href="/#playground" aria-label="Vortex workbench">vortex<span>.</span></a>
+        <nav aria-label="Vortex">
+          <a href="/#benchmarks">Capacity dashboard</a>
+          <a href="https://github.com/atharvasheersh/Vortex">Repository</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell" id="main" tabindex="-1">
+      <section class="intro" aria-labelledby="title">
+        <p class="overline">VORTEX BENCHMARK REPORTS</p>
+        <h1 id="title">Retrieval on million-vector workloads</h1>
+        <p>Two-worker direct INT8 search reduced serial p95 latency by more than half on SIFT1M and GloVe-100. In each matched comparison, it returned the same ordered IDs and scores as cached INT8.</p>
+        <nav class="section-links" aria-label="On this page">
+          <a href="#sift1m">SIFT1M</a>
+          <a href="#glove-100">GloVe-100</a>
+          <a href="#concurrency">Concurrency</a>
+          <a href="#method">Method and evidence</a>
+        </nav>
+      </section>
+
+      <div class="workloads">
+        <article class="workload" id="sift1m" aria-labelledby="sift-title">
+          <header>
+            <h2 id="sift-title">SIFT1M</h2>
+            <p>1,000,000 vectors · 128 dimensions · squared L2</p>
+          </header>
+          <div class="headline-metrics">
+            <div><strong>13.92 <small>ms</small></strong><span>p95, two-worker direct INT8</span></div>
+            <div><strong>99.56<small>%</small></strong><span>Recall@10 vs exact</span></div>
+          </div>
+          <dl class="comparison" aria-label="Serial p95 latency on SIFT1M">
+            <div><dt>Cached INT8</dt><dd>39.14 ms</dd><dd class="bar"><span style="width: 100%"></span></dd></div>
+            <div><dt>Direct INT8 · 1 worker</dt><dd>23.28 ms</dd><dd class="bar"><span style="width: 59.5%"></span></dd></div>
+            <div class="selected"><dt>Direct INT8 · 2 workers</dt><dd>13.92 ms</dd><dd class="bar"><span style="width: 35.6%"></span></dd></div>
+          </dl>
+          <p class="card-note">2.81× speedup vs cached INT8 · 16 IVF probes</p>
+        </article>
+
+        <article class="workload" id="glove-100" aria-labelledby="glove-title">
+          <header>
+            <h2 id="glove-title">GloVe-100</h2>
+            <p>1,183,514 vectors · 100 dimensions · cosine order</p>
+          </header>
+          <div class="headline-metrics">
+            <div><strong>49.55 <small>ms</small></strong><span>p95, two-worker direct INT8</span></div>
+            <div><strong>99.24<small>%</small></strong><span>Recall@10 vs exact</span></div>
+          </div>
+          <dl class="comparison" aria-label="Serial p95 latency on GloVe-100">
+            <div><dt>Cached INT8</dt><dd>144.66 ms</dd><dd class="bar"><span style="width: 100%"></span></dd></div>
+            <div><dt>Direct INT8 · 1 worker</dt><dd>93.82 ms</dd><dd class="bar"><span style="width: 64.9%"></span></dd></div>
+            <div class="selected"><dt>Direct INT8 · 2 workers</dt><dd>49.55 ms</dd><dd class="bar"><span style="width: 34.3%"></span></dd></div>
+          </dl>
+          <p class="card-note">2.92× speedup vs cached INT8 · 64 IVF probes</p>
+        </article>
+      </div>
+      <p class="scope">Bar lengths show latency relative to cached INT8 within each dataset. Each serial comparison used three rounds of the same 1,000 held-out queries.</p>
+
+      <section class="section-block" id="concurrency">
+        <h2>Throughput under eight-client load</h2>
+        <p>One direct-INT8 worker per query delivered higher throughput on both datasets with two worker slots shared across requests. With two workers per query, p95 rose on SIFT1M and fell on GloVe-100.</p>
+        <div class="table-scroll" role="region" aria-label="Eight-client retrieval results" tabindex="0">
+          <table>
+            <caption>Direct INT8 with eight clients, 256 distinct held-out queries per dataset</caption>
+            <thead>
+              <tr><th scope="col">Dataset</th><th scope="col">1 worker QPS</th><th scope="col">2 workers QPS</th><th scope="col">1 worker p95</th><th scope="col">2 workers p95</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">SIFT1M</th><td>379.6</td><td>187.2</td><td>58.10 ms</td><td>81.64 ms</td></tr>
+              <tr><th scope="row">GloVe-100</th><td>137.8</td><td>131.4</td><td>217.23 ms</td><td>110.57 ms</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-block" id="method">
+        <h2>Method and evidence</h2>
+        <dl class="method">
+          <div><dt>Comparison</dt><dd>Cached and direct INT8 used the same snapshot, probe count, and FP32 reranking settings. Published exact-neighbor IDs were spot-checked with independent float64 search.</dd></div>
+          <div><dt>Timing boundary</dt><dd>From request submission to ordered IDs and scores, including FP32 reranking and queue time where applicable. Query embeddings were precomputed.</dd></div>
+          <div><dt>Hardware and revision</dt><dd>Intel Core i7-1255U, 16 GiB RAM and NVMe storage on Windows 11. Measured with an AVX2 Release build and a 1,536 MiB process working-set limit. <a href="https://github.com/atharvasheersh/Vortex/commit/b992313ef0e139279cb9271d1f19dd9f8ca00aaa">Engine revision</a>.</dd></div>
+          <div><dt>Comparison with FAISS</dt><dd>On GloVe-100, FAISS IVF-PQ with FP32 reranking recorded 48.39 ms p95 at 95.95% Recall@10. Vortex direct INT8 used two workers and recorded 49.55 ms at 99.24%.</dd></div>
+        </dl>
+        <div class="evidence-links">
+          <a class="primary" href="https://github.com/atharvasheersh/Vortex/blob/main/docs/retrieval_benchmark_real_workloads.md">Full technical report</a>
+          <a href="https://github.com/atharvasheersh/Vortex/blob/main/benchmarks/reference/retrieval-real-workloads/summary.json">Audited results JSON</a>
+          <a href="https://github.com/atharvasheersh/Vortex/blob/main/docs/retrieval_benchmark_real_workloads.md#reproduce">Reproduction commands</a>
+        </div>
+      </section>
+
+      <section class="section-block" id="more-reports">
+        <h2>More Vortex reports</h2>
+        <ul class="report-list">
+          <li><a href="/#benchmarks">Capacity dashboard <span>Explore recorded probe sweeps at 1M and 10M synthetic vectors.</span></a></li>
+          <li><a href="https://github.com/atharvasheersh/Vortex/blob/main/docs/capacity_10m.md">10-million-vector capacity <span>Streamed construction, mapped storage, and memory limits.</span></a></li>
+          <li><a href="https://github.com/atharvasheersh/Vortex/blob/main/docs/scalability.md">Scaling from 1K to 1M <span>Construction costs, retrieval latency, recall, and memory across four sizes.</span></a></li>
+          <li><a href="https://github.com/atharvasheersh/Vortex/blob/main/docs/real_rag_quality_report.md">RAG quality <span>Labeled evidence retrieval and answer scoring.</span></a></li>
+          <li><a href="https://github.com/atharvasheersh/Vortex/blob/main/docs/embedding_comparison_report.md">Embedding comparison <span>Retrieval quality and resource use across measured encoders.</span></a></li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>
